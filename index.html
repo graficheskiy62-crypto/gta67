@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GTA 67: Neon Empire</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { overflow: hidden; background: #000; font-family: 'Courier New', monospace; }
+        canvas { display: block; }
+        #ui { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+        #wantedLevel { position: absolute; top: 20px; right: 20px; display: flex; gap: 5px; }
+        .star { width: 30px; height: 30px; background: #333; clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); transition: all 0.3s; }
+        .star.active { background: #ff0; box-shadow: 0 0 20px #ff0; }
+        #health { position: absolute; bottom: 80px; left: 20px; display: flex; align-items: center; gap: 10px; }
+        .health-bar { width: 200px; height: 25px; background: rgba(0,0,0,0.7); border: 2px solid #fff; border-radius: 5px; overflow: hidden; }
+        .health-fill { height: 100%; background: linear-gradient(90deg, #ff0000, #ff6600); transition: width 0.3s; width: 100%; }
+        #armor-bar { width: 200px; height: 25px; background: rgba(0,0,0,0.7); border: 2px solid #0ff; border-radius: 5px; overflow: hidden; margin-top: 5px; }
+        .armor-fill { height: 100%; background: linear-gradient(90deg, #00ffff, #0088ff); transition: width 0.3s; width: 0%; }
+        #money { position: absolute; top: 20px; left: 20px; font-size: 28px; color: #0f0; text-shadow: 2px 2px 0 #000; font-weight: bold; }
+        #weapon { position: absolute; bottom: 20px; right: 20px; font-size: 20px; color: #fff; text-shadow: 2px 2px 0 #000; background: rgba(0,0,0,0.7); padding: 10px 20px; border-radius: 5px; }
+        #weaponSlots { position: absolute; bottom: 80px; right: 20px; display: flex; gap: 5px; }
+        .weapon-slot { width: 50px; height: 50px; background: rgba(0,0,0,0.7); border: 2px solid #666; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+        .weapon-slot.active { border-color: #0ff; background: rgba(0,255,255,0.3); }
+        #menu { position: fixed; inset: 0; background: linear-gradient(135deg, #1a0033 0%, #000033 100%); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 100; pointer-events: all; }
+        #menu h1 { font-size: 72px; background: linear-gradient(45deg, #f0f, #0ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 20px; }
+        #menu button { margin: 10px; padding: 15px 50px; font-size: 24px; background: linear-gradient(45deg, #f0f, #0ff); border: none; color: #fff; cursor: pointer; border-radius: 5px; font-family: inherit; transition: transform 0.2s; }
+        #menu button:hover { transform: scale(1.1); }
+        #controls { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.7); padding: 10px 20px; border-radius: 5px; color: #fff; font-size: 14px; }
+        #message { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 36px; color: #ff0; text-shadow: 2px 2px 0 #000; display: none; text-align: center; }
+        #minimap { position: absolute; bottom: 20px; left: 20px; width: 200px; height: 200px; background: rgba(0,0,0,0.8); border: 3px solid #0ff; border-radius: 10px; overflow: hidden; }
+        #minimapCanvas { width: 100%; height: 100%; }
+        #speedometer { position: absolute; bottom: 20px; right: 250px; font-size: 32px; color: #0ff; text-shadow: 2px 2px 0 #000; display: none; }
+        .crosshair { position: fixed; top: 50%; left: 50%; width: 20px; height: 20px; transform: translate(-50%, -50%); pointer-events: none; z-index: 15; }
+        .crosshair::before, .crosshair::after { content: ''; position: absolute; background: rgba(255,255,255,0.8); }
+        .crosshair::before { left: 9px; top: 0; width: 2px; height: 20px; }
+        .crosshair::after { top: 9px; left: 0; height: 2px; width: 20px; }
+        #viewIndicator { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.7); padding: 5px 15px; border-radius: 5px; color: #0ff; font-size: 16px; display: none; }
+    </style>
+</head>
+<body>
+
+<div id="menu">
+    <h1>GTA 67</h1>
+    <p style="color: #fff; font-size: 24px; margin-bottom: 30px;">Neon Empire</p>
+    <button onclick="startGame()">▶ ИГРАТЬ</button>
+    <p style="color: #888; margin-top: 20px; text-align: center;">
+        WASD - движение по камере | ЛКМ - стрельба | ПКМ - вращать камеру<br>
+        E - сесть в машину | Пробел - прыжок | Shift - бег<br>
+        1-7 - смена оружия | R - перезарядка | F5 - вид камеры
+    </p>
+</div>
+
+<div id="ui" style="display: none;">
+    <div id="money">$<span id="moneyValue">0</span></div>
+    <div id="wantedLevel">
+        <div class="star" id="star1"></div>
+        <div class="star" id="star2"></div>
+        <div class="star" id="star3"></div>
+        <div class="star" id="star4"></div>
+        <div class="star" id="star5"></div>
+    </div>
+    <div id="controls">WASD - по камере | ЛКМ - огонь | ПКМ - камера | F5 - вид</div>
+    <div id="health">
+        <div>
+            <span>❤️ HP</span>
+            <div class="health-bar"><div class="health-fill" id="healthFill"></div></div>
+            <div id="armor-bar"><div class="armor-fill" id="armorFill"></div></div>
+        </div>
+    </div>
+    <div id="weapon">🔫 <span id="weaponName">Пистолет</span> | <span id="ammo">12</span>/<span id="ammoReserve">60</span></div>
+    <div id="weaponSlots">
+        <div class="weapon-slot active" id="slot1">🔫</div>
+        <div class="weapon-slot" id="slot2">🔫</div>
+        <div class="weapon-slot" id="slot3">💥</div>
+        <div class="weapon-slot" id="slot4"></div>
+        <div class="weapon-slot" id="slot5">🚀</div>
+        <div class="weapon-slot" id="slot6">⚡</div>
+        <div class="weapon-slot" id="slot7">💣</div>
+    </div>
+    <div id="minimap"><canvas id="minimapCanvas" width="200" height="200"></canvas></div>
+    <div id="speedometer"><span id="speedValue">0</span> км/ч</div>
+    <div id="message"></div>
+    <div class="crosshair"></div>
+    <div id="viewIndicator">Вид от третьего лица</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ============ ИГРОВЫЕ ПЕРЕМЕННЫЕ ============
+let scene, camera, renderer;
+let player, playerVelocity = new THREE.Vector3();
+let playerOnGround = false;
+let playerHealth = 100;
+let playerArmor = 0;
+let playerMoney = 0;
+let wantedLevel = 0;
+let inCar = false;
+let currentCar = null;
+let cars = [];
+let bullets = [];
+let rockets = [];
+let grenades = [];
+let enemies = [];
+let police = [];
+let buildings = [];
+let peds = [];
+let keys = {};
+let gameRunning = false;
+let lastShot = 0;
+
+// Камера
+let cameraAngle = { x: 0.3, y: 0 };
+let cameraDistance = 15;
+let isRightMouseDown = false;
+let firstPersonView = false;
+let weaponModel = null;
+
+// Оружие
+const weapons = {
+    pistol: { name: 'Пистолет', damage: 25, fireRate: 300, ammo: 12, maxAmmo: 12, reserve: 60, spread: 0.02, type: 'bullet' },
+    smg: { name: 'Автомат', damage: 15, fireRate: 100, ammo: 30, maxAmmo: 30, reserve: 120, spread: 0.05, type: 'bullet' },
+    shotgun: { name: 'Дробовик', damage: 50, fireRate: 800, ammo: 8, maxAmmo: 8, reserve: 32, spread: 0.1, type: 'shotgun' },
+    sniper: { name: 'Снайперка', damage: 100, fireRate: 1500, ammo: 5, maxAmmo: 5, reserve: 20, spread: 0.001, type: 'bullet' },
+    rpg: { name: 'РПГ', damage: 150, fireRate: 2000, ammo: 3, maxAmmo: 3, reserve: 9, spread: 0, type: 'rocket' },
+    minigun: { name: 'Миниган', damage: 10, fireRate: 50, ammo: 100, maxAmmo: 100, reserve: 200, spread: 0.08, type: 'bullet' },
+    grenade: { name: 'Гранаты', damage: 80, fireRate: 1000, ammo: 5, maxAmmo: 5, reserve: 10, spread: 0, type: 'grenade' }
+};
+let currentWeapon = 'pistol';
+const weaponList = ['pistol', 'smg', 'shotgun', 'sniper', 'rpg', 'minigun', 'grenade'];
+
+// ============ ИНИЦИАЛИЗАЦИЯ ============
+function init() {
+    scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x000033, 50, 400);
+    
+    camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+    
+    const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+    scene.add(ambientLight);
+    
+    const moonLight = new THREE.DirectionalLight(0x6666ff, 0.8);
+    moonLight.position.set(100, 150, 100);
+    moonLight.castShadow = true;
+    moonLight.shadow.mapSize.width = 2048;
+    moonLight.shadow.mapSize.height = 2048;
+    moonLight.shadow.camera.near = 0.5;
+    moonLight.shadow.camera.far = 500;
+    moonLight.shadow.camera.left = -200;
+    moonLight.shadow.camera.right = 200;
+    moonLight.shadow.camera.top = 200;
+    moonLight.shadow.camera.bottom = -200;
+    scene.add(moonLight);
+    
+    for (let i = 0; i < 20; i++) {
+        const neonColor = Math.random() > 0.5 ? 0xff00ff : 0x00ffff;
+        const neonLight = new THREE.PointLight(neonColor, 1, 80);
+        neonLight.position.set(
+            (Math.random() - 0.5) * 400,
+            10 + Math.random() * 20,
+            (Math.random() - 0.5) * 400
+        );
+        scene.add(neonLight);
+    }
+    
+    const groundGeometry = new THREE.PlaneGeometry(1000, 1000);
+    const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x1a1a2e });
+    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+    
+    createRoadGrid();
+    createCity();
+    createPlayer();
+    createWeaponModel();
+    createCars();
+    createEnemies();
+    createPedestrians();
+    setupEventListeners();
+    
+    animate();
+}
+
+function createWeaponModel() {
+    weaponModel = new THREE.Group();
+    const gunBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.3, 0.3, 1),
+        new THREE.MeshLambertMaterial({ color: 0x333333 })
+    );
+    gunBody.position.set(0.5, -0.3, -1);
+    weaponModel.add(gunBody);
+    
+    const gunBarrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.1, 0.1, 0.8, 8),
+        new THREE.MeshLambertMaterial({ color: 0x222222 })
+    );
+    gunBarrel.rotation.x = Math.PI / 2;
+    gunBarrel.position.set(0.5, -0.3, -1.5);
+    weaponModel.add(gunBarrel);
+    
+    weaponModel.visible = false;
+    scene.add(weaponModel);
+}
+
+function createRoadGrid() {
+    const roadMaterial = new THREE.MeshLambertMaterial({ color: 0x333333 });
+    const lineMaterial = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+    
+    for (let i = -500; i <= 500; i += 100) {
+        const road1 = new THREE.Mesh(new THREE.PlaneGeometry(1000, 20), roadMaterial);
+        road1.rotation.x = -Math.PI / 2;
+        road1.position.set(0, 0.01, i);
+        scene.add(road1);
+        
+        for (let j = -500; j < 500; j += 20) {
+            const line = new THREE.Mesh(new THREE.PlaneGeometry(10, 0.5), lineMaterial);
+            line.rotation.x = -Math.PI / 2;
+            line.position.set(j, 0.02, i);
+            scene.add(line);
+        }
+        
+        const road2 = new THREE.Mesh(new THREE.PlaneGeometry(20, 1000), roadMaterial);
+        road2.rotation.x = -Math.PI / 2;
+        road2.position.set(i, 0.01, 0);
+        scene.add(road2);
+        
+        for (let j = -500; j < 500; j += 20) {
+            const line = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 10), lineMaterial);
+            line.rotation.x = -Math.PI / 2;
+            line.position.set(i, 0.02, j);
+            scene.add(line);
+        }
+    }
+}
+
+function createCity() {
+    const buildingColors = [0x222244, 0x333355, 0x444466, 0x1a1a3e, 0x2a2a4e];
+    
+    for (let i = 0; i < 150; i++) {
+        const width = 20 + Math.random() * 40;
+        const depth = 20 + Math.random() * 40;
+        const height = 30 + Math.random() * 100;
+        
+        const building = new THREE.Mesh(
+            new THREE.BoxGeometry(width, height, depth),
+            new THREE.MeshLambertMaterial({ color: buildingColors[Math.floor(Math.random() * buildingColors.length)] })
+        );
+        
+        let x, z;
+        do {
+            x = (Math.random() - 0.5) * 800;
+            z = (Math.random() - 0.5) * 800;
+        } while (Math.abs(x) < 60 && Math.abs(z) < 60);
+        
+        building.position.set(x, height / 2, z);
+        building.castShadow = true;
+        building.receiveShadow = true;
+        scene.add(building);
+        buildings.push(building);
+        
+        if (Math.random() > 0.5) {
+            const windowGeo = new THREE.PlaneGeometry(2, 3);
+            const windowMat = new THREE.MeshBasicMaterial({ 
+                color: Math.random() > 0.5 ? 0xffff00 : 0x00ffff 
+            });
+            
+            for (let wy = 5; wy < height - 5; wy += 8) {
+                for (let wx = -width/2 + 3; wx < width/2 - 3; wx += 6) {
+                    if (Math.random() > 0.3) {
+                        const window1 = new THREE.Mesh(windowGeo, windowMat);
+                        window1.position.set(x + wx, wy, z + depth/2 + 0.1);
+                        scene.add(window1);
+                        
+                        const window2 = new THREE.Mesh(windowGeo, windowMat);
+                        window2.position.set(x + wx, wy, z - depth/2 - 0.1);
+                        window2.rotation.y = Math.PI;
+                        scene.add(window2);
+                    }
+                }
+            }
+        }
+        
+        if (Math.random() > 0.7) {
+            const signGeo = new THREE.BoxGeometry(width * 0.8, 3, 1);
+            const signMat = new THREE.MeshBasicMaterial({ 
+                color: Math.random() > 0.5 ? 0xff00ff : 0x00ffff 
+            });
+            const sign = new THREE.Mesh(signGeo, signMat);
+            sign.position.set(x, height * 0.7, z + depth/2 + 0.5);
+            scene.add(sign);
+        }
+    }
+}
+
+function createPlayer() {
+    const geometry = new THREE.BoxGeometry(2, 4, 2);
+    const material = new THREE.MeshLambertMaterial({ color: 0x00ff00 });
+    player = new THREE.Mesh(geometry, material);
+    player.position.set(0, 2, 0);
+    player.castShadow = true;
+    scene.add(player);
+    
+    updateCamera();
+}
+
+function createCars() {
+    const carColors = [0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 0xff00ff, 0x00ffff, 0xff8800, 0x8800ff];
+    
+    for (let i = 0; i < 30; i++) {
+        const carGroup = new THREE.Group();
+        const color = carColors[Math.floor(Math.random() * carColors.length)];
+        
+        const body = new THREE.Mesh(
+            new THREE.BoxGeometry(4, 1.5, 8),
+            new THREE.MeshLambertMaterial({ color: color })
+        );
+        body.position.y = 1.5;
+        body.castShadow = true;
+        carGroup.add(body);
+        
+        const roof = new THREE.Mesh(
+            new THREE.BoxGeometry(3.5, 1.2, 4),
+            new THREE.MeshLambertMaterial({ color: 0x111111 })
+        );
+        roof.position.y = 2.85;
+        roof.position.z = -1;
+        carGroup.add(roof);
+        
+        const headlightGeo = new THREE.SphereGeometry(0.4, 8, 8);
+        const headlightMat = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+        const headlight1 = new THREE.Mesh(headlightGeo, headlightMat);
+        headlight1.position.set(-1.5, 1.5, 4);
+        carGroup.add(headlight1);
+        const headlight2 = new THREE.Mesh(headlightGeo, headlightMat);
+        headlight2.position.set(1.5, 1.5, 4);
+        carGroup.add(headlight2);
+        
+        const wheelGeo = new THREE.CylinderGeometry(0.8, 0.8, 0.6, 16);
+        const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
+        
+        const positions = [
+            [-2.2, 0.8, 2.5], [2.2, 0.8, 2.5],
+            [-2.2, 0.8, -2.5], [2.2, 0.8, -2.5]
+        ];
+        
+        positions.forEach(pos => {
+            const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+            wheel.rotation.z = Math.PI / 2;
+            wheel.position.set(...pos);
+            carGroup.add(wheel);
+        });
+        
+        let x, z;
+        do {
+            x = (Math.random() - 0.5) * 600;
+            z = (Math.random() - 0.5) * 600;
+        } while (Math.abs(x) < 40 && Math.abs(z) < 40);
+        
+        carGroup.position.set(x, 0, z);
+        carGroup.rotation.y = Math.random() * Math.PI * 2;
+        
+        scene.add(carGroup);
+        
+        cars.push({
+            mesh: carGroup,
+            velocity: new THREE.Vector3(),
+            speed: 0,
+            maxSpeed: 0.8 + Math.random() * 0.5,
+            color: color
+        });
+    }
+}
+
+function createEnemies() {
+    for (let i = 0; i < 15; i++) {
+        const enemy = new THREE.Mesh(
+            new THREE.BoxGeometry(2, 4, 2),
+            new THREE.MeshLambertMaterial({ color: 0xff0000 })
+        );
+        
+        let x, z;
+        do {
+            x = (Math.random() - 0.5) * 600;
+            z = (Math.random() - 0.5) * 600;
+        } while (Math.abs(x) < 80 && Math.abs(z) < 80);
+        
+        enemy.position.set(x, 2, z);
+        enemy.castShadow = true;
+        scene.add(enemy);
+        
+        enemies.push({
+            mesh: enemy,
+            health: 100,
+            lastShot: 0,
+            speed: 0.15 + Math.random() * 0.1
+        });
+    }
+}
+
+function createPedestrians() {
+    const pedColors = [0x0088ff, 0xff8800, 0x88ff00, 0xff0088, 0x8800ff];
+    
+    for (let i = 0; i < 40; i++) {
+        const ped = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 3.5, 1.5),
+            new THREE.MeshLambertMaterial({ color: pedColors[Math.floor(Math.random() * pedColors.length)] })
+        );
+        
+        let x, z;
+        do {
+            x = (Math.random() - 0.5) * 600;
+            z = (Math.random() - 0.5) * 600;
+        } while (Math.abs(x) < 50 && Math.abs(z) < 50);
+        
+        ped.position.set(x, 1.75, z);
+        ped.castShadow = true;
+        scene.add(ped);
+        
+        peds.push({
+            mesh: ped,
+            velocity: new THREE.Vector3(
+                (Math.random() - 0.5) * 0.1,
+                0,
+                (Math.random() - 0.5) * 0.1
+            ),
+            changeDirTimer: 0
+        });
+    }
+}
+
+function spawnPolice() {
+    const policeCar = new THREE.Group();
+    
+    const body = new THREE.Mesh(
+        new THREE.BoxGeometry(4, 1.5, 8),
+        new THREE.MeshLambertMaterial({ color: 0x000088 })
+    );
+    body.position.y = 1.5;
+    policeCar.add(body);
+    
+    const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(3.5, 1.2, 4),
+        new THREE.MeshLambertMaterial({ color: 0x111111 })
+    );
+    roof.position.y = 2.85;
+    roof.position.z = -1;
+    policeCar.add(roof);
+    
+    const lightBar = new THREE.Mesh(
+        new THREE.BoxGeometry(3, 0.5, 2),
+        new THREE.MeshLambertMaterial({ color: 0xff0000 })
+    );
+    lightBar.position.set(0, 3.2, 0);
+    policeCar.add(lightBar);
+    
+    const redLight = new THREE.PointLight(0xff0000, 1, 30);
+    redLight.position.set(-1, 3.5, 0);
+    policeCar.add(redLight);
+    
+    const blueLight = new THREE.PointLight(0x0000ff, 1, 30);
+    blueLight.position.set(1, 3.5, 0);
+    policeCar.add(blueLight);
+    
+    policeCar.position.copy(player.position);
+    policeCar.position.x += 40 + Math.random() * 30;
+    policeCar.position.z += 40 + Math.random() * 30;
+    
+    scene.add(policeCar);
+    
+    police.push({
+        mesh: policeCar,
+        velocity: new THREE.Vector3(),
+        speed: 0,
+        redLight: redLight,
+        blueLight: blueLight
+    });
+}
+
+// ============ УПРАВЛЕНИЕ ============
+function setupEventListeners() {
+    // 🔥 БЛОКИРУЕМ F5 И ДРУГИЕ БРАУЗЕРНЫЕ ШОРТКАТЫ
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'F5' || e.key === 'F11' || 
+            (e.ctrlKey && e.key === 'r') || 
+            (e.ctrlKey && e.key === 'f') ||
+            (e.ctrlKey && e.key === 's')) {
+            e.preventDefault();
+        }
+    });
+    
+    document.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        
+        if (e.code === 'KeyE') tryEnterCar();
+        
+        if (e.code === 'Space' && playerOnGround && !inCar) {
+            playerVelocity.y = 0.5;
+            playerOnGround = false;
+        }
+        
+        if (e.code === 'Digit1') switchWeapon('pistol');
+        if (e.code === 'Digit2') switchWeapon('smg');
+        if (e.code === 'Digit3') switchWeapon('shotgun');
+        if (e.code === 'Digit4') switchWeapon('sniper');
+        if (e.code === 'Digit5') switchWeapon('rpg');
+        if (e.code === 'Digit6') switchWeapon('minigun');
+        if (e.code === 'Digit7') switchWeapon('grenade');
+        
+        if (e.code === 'KeyR') reloadWeapon();
+        
+        // 🔥 Переключение вида камеры с блокировкой F5
+        if (e.code === 'F5') {
+            e.preventDefault();
+            toggleView();
+        }
+    });
+    
+    document.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
+    });
+    
+    document.addEventListener('mousedown', (e) => {
+        if (e.button === 0 && gameRunning) shoot();
+        if (e.button === 2) isRightMouseDown = true;
+    });
+    
+    document.addEventListener('mouseup', (e) => {
+        if (e.button === 2) isRightMouseDown = false;
+    });
+    
+    document.addEventListener('mousemove', (e) => {
+        if (isRightMouseDown && gameRunning) {
+            cameraAngle.y -= e.movementX * 0.005;
+            cameraAngle.x -= e.movementY * 0.005;
+            cameraAngle.x = Math.max(-Math.PI/3, Math.min(Math.PI/3, cameraAngle.x));
+        }
+    });
+    
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+    
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+}
+
+function toggleView() {
+    firstPersonView = !firstPersonView;
+    const indicator = document.getElementById('viewIndicator');
+    indicator.style.display = 'block';
+    indicator.textContent = firstPersonView ? 'Вид от первого лица' : 'Вид от третьего лица';
+    
+    setTimeout(() => { indicator.style.display = 'none'; }, 2000);
+    
+    if (firstPersonView) {
+        weaponModel.visible = true;
+    } else {
+        weaponModel.visible = false;
+    }
+    
+    updateCamera();
+}
+
+function switchWeapon(weaponName) {
+    currentWeapon = weaponName;
+    const weapon = weapons[weaponName];
+    document.getElementById('weaponName').textContent = weapon.name;
+    document.getElementById('ammo').textContent = weapon.ammo;
+    document.getElementById('ammoReserve').textContent = weapon.reserve;
+    
+    for (let i = 1; i <= 7; i++) {
+        document.getElementById(`slot${i}`).classList.remove('active');
+    }
+    const slotIndex = weaponList.indexOf(weaponName) + 1;
+    document.getElementById(`slot${slotIndex}`).classList.add('active');
+    
+    showMessage(weapon.name);
+}
+
+function reloadWeapon() {
+    const weapon = weapons[currentWeapon];
+    if (weapon.ammo < weapon.maxAmmo && weapon.reserve > 0) {
+        const needed = weapon.maxAmmo - weapon.ammo;
+        const available = Math.min(needed, weapon.reserve);
+        weapon.ammo += available;
+        weapon.reserve -= available;
+        document.getElementById('ammo').textContent = weapon.ammo;
+        document.getElementById('ammoReserve').textContent = weapon.reserve;
+        showMessage("Перезарядка...");
+    }
+}
+
+function tryEnterCar() {
+    if (inCar && currentCar) {
+        inCar = false;
+        player.position.copy(currentCar.mesh.position);
+        player.position.x += 5;
+        player.visible = true;
+        currentCar = null;
+        document.getElementById('speedometer').style.display = 'none';
+        showMessage("ВЫШЕЛ ИЗ МАШИНЫ");
+    } else {
+        for (let car of cars) {
+            const dist = player.position.distanceTo(car.mesh.position);
+            if (dist < 10) {
+                inCar = true;
+                currentCar = car;
+                player.visible = false;
+                document.getElementById('speedometer').style.display = 'block';
+                showMessage("В МАШИНЕ");
+                break;
+            }
+        }
+    }
+}
+
+// ============ СТРЕЛЬБА ============
+function shoot() {
+    const now = Date.now();
+    const weapon = weapons[currentWeapon];
+    
+    if (now - lastShot < weapon.fireRate || weapon.ammo <= 0) return;
+    
+    lastShot = now;
+    weapon.ammo--;
+    document.getElementById('ammo').textContent = weapon.ammo;
+    
+    if (weapon.type === 'bullet' || weapon.type === 'shotgun') {
+        if (inCar && currentCar) {
+            const direction = new THREE.Vector3(0, 0, 1);
+            direction.applyAxisAngle(new THREE.Vector3(0, 1, 0), currentCar.mesh.rotation.y);
+            createBullet(currentCar.mesh.position.clone().add(new THREE.Vector3(0, 2, 0)), direction, weapon.damage);
+        } else {
+            const direction = new THREE.Vector3();
+            camera.getWorldDirection(direction);
+            
+            direction.x += (Math.random() - 0.5) * weapon.spread;
+            direction.y += (Math.random() - 0.5) * weapon.spread;
+            direction.z += (Math.random() - 0.5) * weapon.spread;
+            direction.normalize();
+            
+            if (weapon.type === 'shotgun') {
+                for (let i = 0; i < 5; i++) {
+                    const spreadDir = direction.clone();
+                    spreadDir.x += (Math.random() - 0.5) * 0.1;
+                    spreadDir.y += (Math.random() - 0.5) * 0.1;
+                    spreadDir.z += (Math.random() - 0.5) * 0.1;
+                    spreadDir.normalize();
+                    createBullet(player.position.clone().add(new THREE.Vector3(0, 2, 0)), spreadDir, weapon.damage / 5);
+                }
+            } else {
+                createBullet(player.position.clone().add(new THREE.Vector3(0, 2, 0)), direction, weapon.damage);
+            }
+        }
+    } else if (weapon.type === 'rocket') {
+        const direction = new THREE.Vector3();
+        camera.getWorldDirection(direction);
+        createRocket(player.position.clone().add(new THREE.Vector3(0, 2, 0)), direction, weapon.damage);
+    } else if (weapon.type === 'grenade') {
+        const direction = new THREE.Vector3();
+        camera.getWorldDirection(direction);
+        createGrenade(player.position.clone().add(new THREE.Vector3(0, 2, 0)), direction);
+    }
+    
+    if (weapon.ammo === 0) showMessage("Перезарядка! (R)");
+}
+
+function createBullet(position, direction, damage) {
+    const bullet = new THREE.Mesh(
+        new THREE.SphereGeometry(0.3, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffff00 })
+    );
+    bullet.position.copy(position);
+    bullet.userData = { velocity: direction.multiplyScalar(3), damage: damage, life: 100 };
+    scene.add(bullet);
+    bullets.push(bullet);
+    checkBulletHits(bullet);
+}
+
+function createRocket(position, direction, damage) {
+    const rocket = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.3, 0.3, 1.5, 8),
+        new THREE.MeshLambertMaterial({ color: 0x888888 })
+    );
+    rocket.rotation.x = Math.PI / 2;
+    rocket.position.copy(position);
+    rocket.userData = { velocity: direction.multiplyScalar(2), damage: damage, life: 150 };
+    scene.add(rocket);
+    rockets.push(rocket);
+}
+
+function createGrenade(position, direction) {
+    const grenade = new THREE.Mesh(
+        new THREE.SphereGeometry(0.5, 8, 8),
+        new THREE.MeshLambertMaterial({ color: 0x444444 })
+    );
+    grenade.position.copy(position);
+    grenade.userData = { velocity: direction.multiplyScalar(1.5), damage: 80, life: 120, exploded: false };
+    scene.add(grenade);
+    grenades.push(grenade);
+}
+
+function checkBulletHits(bullet) {
+    for (let i = enemies.length - 1; i >= 0; i--) {
+        const enemy = enemies[i];
+        if (bullet.position.distanceTo(enemy.mesh.position) < 3) {
+            enemy.health -= bullet.userData.damage;
+            
+            if (enemy.health <= 0) {
+                scene.remove(enemy.mesh);
+                enemies.splice(i, 1);
+                playerMoney += 100;
+                document.getElementById('moneyValue').textContent = playerMoney;
+                showMessage("+ $100");
+            }
+            
+            scene.remove(bullet);
+            bullets.splice(bullets.indexOf(bullet), 1);
+            increaseWantedLevel(1);
+            return;
+        }
+    }
+}
+
+function increaseWantedLevel(amount) {
+    wantedLevel = Math.min(5, wantedLevel + amount);
+    updateWantedStars();
+    if (wantedLevel > 0 && police.length === 0) spawnPolice();
+}
+
+function updateWantedStars() {
+    for (let i = 1; i <= 5; i++) {
+        const star = document.getElementById(`star${i}`);
+        if (i <= wantedLevel) star.classList.add('active');
+        else star.classList.remove('active');
+    }
+}
+
+// ============ КАМЕРА ============
+function updateCamera() {
+    if (firstPersonView) {
+        if (inCar && currentCar) {
+            camera.position.copy(currentCar.mesh.position);
+            camera.position.y += 2.5;
+        } else {
+            camera.position.copy(player.position);
+            camera.position.y += 1.5;
+        }
+        
+        // Направление камеры по euler
+        const direction = new THREE.Vector3(0, 0, -1);
+        direction.applyAxisAngle(new THREE.Vector3(1, 0, 0), cameraAngle.x);
+        direction.applyAxisAngle(new THREE.Vector3(0, 1, 0), cameraAngle.y);
+        
+        camera.lookAt(camera.position.clone().add(direction));
+        
+        if (weaponModel) {
+            weaponModel.position.copy(camera.position);
+            weaponModel.rotation.copy(camera.rotation);
+            const offset = new THREE.Vector3(0.5, -0.5, -1);
+            offset.applyQuaternion(camera.quaternion);
+            weaponModel.position.add(offset);
+        }
+    } else {
+        if (inCar && currentCar) {
+            const offset = new THREE.Vector3(0, 8, 15);
+            offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), cameraAngle.y);
+            offset.y += cameraAngle.x * 10;
+            camera.position.copy(currentCar.mesh.position).add(offset);
+            camera.lookAt(currentCar.mesh.position);
+        } else {
+            const offset = new THREE.Vector3(0, 8, 15);
+            offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), cameraAngle.y);
+            offset.y += cameraAngle.x * 10;
+            camera.position.copy(player.position).add(offset);
+            camera.lookAt(player.position);
+        }
+    }
+}
+
+// ============ 🔥 ИСПРАВЛЕННОЕ ДВИЖЕНИЕ ПО КАМЕРЕ ============
+function updatePlayer() {
+    if (inCar && currentCar) {
+        const speed = 0.02;
+        const maxSpeed = currentCar.maxSpeed;
+        
+        if (keys['KeyW']) currentCar.speed = Math.min(maxSpeed, currentCar.speed + speed);
+        else if (keys['KeyS']) currentCar.speed = Math.max(-maxSpeed/2, currentCar.speed - speed);
+        else currentCar.speed *= 0.95;
+        
+        if (keys['KeyA']) currentCar.mesh.rotation.y += 0.03;
+        if (keys['KeyD']) currentCar.mesh.rotation.y -= 0.03;
+        
+        // 🔥 Движение машины в направлении её носа
+        const carDirection = new THREE.Vector3(0, 0, 1);
+        carDirection.applyAxisAngle(new THREE.Vector3(0, 1, 0), currentCar.mesh.rotation.y);
+        currentCar.mesh.position.add(carDirection.multiplyScalar(currentCar.speed));
+        
+        const speedKmh = Math.abs(currentCar.speed * 200);
+        document.getElementById('speedValue').textContent = Math.floor(speedKmh);
+        
+        updateCamera();
+    } else {
+        // 🔥 ПЕШКОМ - ДВИЖЕНИЕ ПО НАПРАВЛЕНИЮ КАМЕРЫ
+        const speed = keys['ShiftLeft'] ? 0.25 : 0.15;
+        
+        // Получаем направление камеры (куда смотрит игрок)
+        const forward = new THREE.Vector3();
+        camera.getWorldDirection(forward);
+        forward.y = 0; // Игнорируем вертикаль
+        forward.normalize();
+        
+        // Правый вектор (перпендикулярно направлению взгляда)
+        const right = new THREE.Vector3();
+        right.crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+        
+        // Вычисляем направление движения ОТНОСИТЕЛЬНО КАМЕРЫ
+        const direction = new THREE.Vector3();
+        
+        if (keys['KeyW']) direction.add(forward);   // ВПЕРЁД - куда смотрит камера
+        if (keys['KeyS']) direction.sub(forward);   // НАЗАД
+        if (keys['KeyA']) direction.sub(right);     // ВЛЕВО (стрейф)
+        if (keys['KeyD']) direction.add(right);     // ВПРАВО (стрейф)
+        
+        // Применяем движение
+        if (direction.length() > 0) {
+            direction.normalize();
+            player.position.x += direction.x * speed;
+            player.position.z += direction.z * speed;
+            
+            // Игрок поворачивается в направлении движения
+            const lookTarget = player.position.clone().add(direction);
+            player.lookAt(lookTarget.x, player.position.y, lookTarget.z);
+        }
+        
+        // Гравитация
+        playerVelocity.y -= 0.02;
+        player.position.y += playerVelocity.y;
+        
+        if (player.position.y <= 2) {
+            player.position.y = 2;
+            playerVelocity.y = 0;
+            playerOnGround = true;
+        }
+        
+        updateCamera();
+    }
+}
+
+// ============ МОБЫ ============
+function updateEnemies() {
+    enemies.forEach(enemy => {
+        const dist = enemy.mesh.position.distanceTo(player.position);
+        
+        if (dist < 60 && dist > 5) {
+            const direction = new THREE.Vector3();
+            direction.subVectors(player.position, enemy.mesh.position);
+            direction.normalize();
+            direction.y = 0;
+            
+            enemy.mesh.position.add(direction.multiplyScalar(enemy.speed));
+            enemy.mesh.lookAt(player.position);
+            
+            if (dist < 40 && Date.now() - enemy.lastShot > 2000) {
+                enemy.lastShot = Date.now();
+                
+                let damage = 10;
+                if (playerArmor > 0) {
+                    playerArmor -= damage * 0.7;
+                    damage *= 0.3;
+                }
+                playerHealth -= damage;
+                
+                document.getElementById('healthFill').style.width = playerHealth + '%';
+                document.getElementById('armorFill').style.width = playerArmor + '%';
+                
+                if (playerHealth <= 0) gameOver();
+            }
+        }
+    });
+}
+
+function updatePolice() {
+    police.forEach(cop => {
+        const dist = cop.mesh.position.distanceTo(player.position);
+        
+        if (dist < 150) {
+            const direction = new THREE.Vector3();
+            direction.subVectors(player.position, cop.mesh.position);
+            direction.normalize();
+            direction.y = 0;
+            
+            cop.speed = Math.min(0.6, cop.speed + 0.01);
+            cop.mesh.position.add(direction.multiplyScalar(cop.speed));
+            cop.mesh.lookAt(player.position);
+            
+            const time = Date.now() * 0.005;
+            cop.redLight.intensity = Math.sin(time) > 0 ? 1 : 0;
+            cop.blueLight.intensity = Math.sin(time) < 0 ? 1 : 0;
+            
+            if (dist < 8) gameOver("ВАС АРЕСТОВАЛИ!");
+        }
+    });
+}
+
+function updatePedestrians() {
+    peds.forEach(ped => {
+        ped.changeDirTimer--;
+        if (ped.changeDirTimer <= 0) {
+            ped.velocity.x = (Math.random() - 0.5) * 0.1;
+            ped.velocity.z = (Math.random() - 0.5) * 0.1;
+            ped.changeDirTimer = 100 + Math.random() * 200;
+        }
+        
+        ped.mesh.position.add(ped.velocity);
+        ped.mesh.lookAt(
+            ped.mesh.position.x + ped.velocity.x,
+            ped.mesh.position.y,
+            ped.mesh.position.z + ped.velocity.z
+        );
+        
+        if (Math.abs(ped.mesh.position.x) > 400) ped.velocity.x *= -1;
+        if (Math.abs(ped.mesh.position.z) > 400) ped.velocity.z *= -1;
+    });
+}
+
+function updateBullets() {
+    for (let i = bullets.length - 1; i >= 0; i--) {
+        const bullet = bullets[i];
+        bullet.position.add(bullet.userData.velocity);
+        bullet.userData.life--;
+        
+        if (bullet.userData.life <= 0) {
+            scene.remove(bullet);
+            bullets.splice(i, 1);
+        }
+    }
+}
+
+function updateRockets() {
+    for (let i = rockets.length - 1; i >= 0; i--) {
+        const rocket = rockets[i];
+        rocket.position.add(rocket.userData.velocity);
+        rocket.userData.life--;
+        
+        for (let j = enemies.length - 1; j >= 0; j--) {
+            const enemy = enemies[j];
+            if (rocket.position.distanceTo(enemy.mesh.position) < 3) {
+                createExplosion(rocket.position);
+                enemy.health -= rocket.userData.damage;
+                
+                if (enemy.health <= 0) {
+                    scene.remove(enemy.mesh);
+                    enemies.splice(j, 1);
+                    playerMoney += 150;
+                    document.getElementById('moneyValue').textContent = playerMoney;
+                    showMessage("+ $150");
+                }
+                
+                scene.remove(rocket);
+                rockets.splice(i, 1);
+                increaseWantedLevel(2);
+                break;
+            }
+        }
+        
+        if (rocket.userData.life <= 0 && rockets[i]) {
+            createExplosion(rocket.position);
+            scene.remove(rocket);
+            rockets.splice(i, 1);
+        }
+    }
+}
+
+function updateGrenades() {
+    for (let i = grenades.length - 1; i >= 0; i--) {
+        const grenade = grenades[i];
+        grenade.position.add(grenade.userData.velocity);
+        grenade.userData.velocity.y -= 0.05;
+        grenade.userData.life--;
+        
+        if (grenade.position.y <= 0.5) {
+            grenade.position.y = 0.5;
+            grenade.userData.velocity.y *= -0.5;
+            grenade.userData.velocity.x *= 0.8;
+            grenade.userData.velocity.z *= 0.8;
+        }
+        
+        if (grenade.userData.life <= 0 && !grenade.userData.exploded) {
+            grenade.userData.exploded = true;
+            createExplosion(grenade.position);
+            
+            enemies.forEach((enemy, idx) => {
+                if (grenade.position.distanceTo(enemy.mesh.position) < 10) {
+                    enemy.health -= grenade.userData.damage;
+                    if (enemy.health <= 0) {
+                        scene.remove(enemy.mesh);
+                        enemies.splice(idx, 1);
+                        playerMoney += 100;
+                        document.getElementById('moneyValue').textContent = playerMoney;
+                    }
+                }
+            });
+            
+            scene.remove(grenade);
+            grenades.splice(i, 1);
+            increaseWantedLevel(1);
+        }
+    }
+}
+
+function createExplosion(position) {
+    const explosion = new THREE.Mesh(
+        new THREE.SphereGeometry(2, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xff6600, transparent: true, opacity: 0.8 })
+    );
+    explosion.position.copy(position);
+    scene.add(explosion);
+    
+    let scale = 1;
+    const expand = setInterval(() => {
+        scale += 0.5;
+        explosion.scale.set(scale, scale, scale);
+        explosion.material.opacity -= 0.1;
+        
+        if (explosion.material.opacity <= 0) {
+            clearInterval(expand);
+            scene.remove(explosion);
+        }
+    }, 50);
+}
+
+function updateMinimap() {
+    const canvas = document.getElementById('minimapCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, 200, 200);
+    
+    const scale = 0.2;
+    const centerX = 100;
+    const centerY = 100;
+    
+    ctx.fillStyle = '#0f0';
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, 5, 0, Math.PI * 2);
+    ctx.fill();
+    
+    cars.forEach(car => {
+        const x = centerX + (car.mesh.position.x - player.position.x) * scale;
+        const y = centerY + (car.mesh.position.z - player.position.z) * scale;
+        if (x > 0 && x < 200 && y > 0 && y < 200) {
+            ctx.fillStyle = '#00f';
+            ctx.fillRect(x - 3, y - 3, 6, 6);
+        }
+    });
+    
+    enemies.forEach(enemy => {
+        const x = centerX + (enemy.mesh.position.x - player.position.x) * scale;
+        const y = centerY + (enemy.mesh.position.z - player.position.z) * scale;
+        if (x > 0 && x < 200 && y > 0 && y < 200) {
+            ctx.fillStyle = '#f00';
+            ctx.fillRect(x - 3, y - 3, 6, 6);
+        }
+    });
+    
+    police.forEach(cop => {
+        const x = centerX + (cop.mesh.position.x - player.position.x) * scale;
+        const y = centerY + (cop.mesh.position.z - player.position.z) * scale;
+        if (x > 0 && x < 200 && y > 0 && y < 200) {
+            ctx.fillStyle = '#00f';
+            ctx.fillRect(x - 4, y - 4, 8, 8);
+        }
+    });
+}
+
+function showMessage(text) {
+    const msg = document.getElementById('message');
+    msg.textContent = text;
+    msg.style.display = 'block';
+    setTimeout(() => { msg.style.display = 'none'; }, 2000);
+}
+
+function gameOver(reason = "ВАС УБИЛИ!") {
+    gameRunning = false;
+    document.exitPointerLock();
+    showMessage(reason + "\n\nОбновите страницу чтобы начать заново");
+    setTimeout(() => { location.reload(); }, 3000);
+}
+
+function startGame() {
+    document.getElementById('menu').style.display = 'none';
+    document.getElementById('ui').style.display = 'block';
+    gameRunning = true;
+    init();
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    if (!gameRunning) return;
+    
+    updatePlayer();
+    updateEnemies();
+    updatePolice();
+    updatePedestrians();
+    updateBullets();
+    updateRockets();
+    updateGrenades();
+    updateMinimap();
+    
+    renderer.render(scene, camera);
+}
+</script>
+
+</body>
+</html>
